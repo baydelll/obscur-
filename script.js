@@ -158,12 +158,14 @@ if(!reduce){
   let dir=({ArrowDown:1,ArrowUp:-1,PageDown:1,PageUp:-1,' ':e.shiftKey?-1:1})[e.key]
   if(dir&&(locked||advance(dir)))e.preventDefault()
  })
- let touch
- addEventListener('touchstart',e=>{touch=e.touches.length===1&&!dialog.open&&scrollY<abs(reviews)-2?e.touches[0].clientY:null},{passive:true})
+ let touch,startX,swipePanel
+ addEventListener('touchstart',e=>{startX=e.touches[0]?.clientX;swipePanel=e.target.closest('#types,#ritual');touch=e.touches.length===1&&!dialog.open&&scrollY<abs(reviews)-2?e.touches[0].clientY:null},{passive:true})
  addEventListener('touchmove',e=>{
   if(touch==null||e.touches.length!==1)return
   if(e.cancelable)e.preventDefault()
   let delta=touch-e.touches[0].clientY
+  const dx=startX-e.touches[0].clientX
+  if(!locked&&swipePanel&&Number.isFinite(touch)&&Math.abs(dx)>Math.max(35,Math.abs(delta))){const i=swipePanel===types?1:4;go(position(i,Math.max(0,Math.min(2,Math.round(phase(i))+Math.sign(dx)))));touch=NaN;return}
   if(!locked&&Math.abs(delta)>30&&Number.isFinite(touch)){advance(Math.sign(delta));touch=NaN}
  },{passive:false})
 }
@@ -213,3 +215,221 @@ belt.addEventListener('touchstart',cycle,{passive:true})
 belt.addEventListener('touchend',cycle)
 belt.addEventListener('touchcancel',()=>{origin=null;cycle()})
 dialog.addEventListener('close',cycle)
+
+// Progressive background blur. Each mask adds variance towards the bottom.
+const compact=matchMedia('(max-width: 1050px), (max-aspect-ratio: 1/1)')
+const css=document.createElement('style')
+css.textContent=`
+.frost{position:absolute;pointer-events:none;z-index:1}
+.small{display:none}
+@media(max-width:1050px),(max-aspect-ratio:1/1){
+body{overflow-x:hidden}
+section:not(#coins)>svg[class^=s],#coins,.pin>.hit,#home>.hit,#foot>.hit,.desktopFog{display:none!important}
+.frame>.pin{max-width:none!important;width:100%;height:100svh}
+.small{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:clamp(10px,2.4svh,32px);width:min(100%,660px);margin:auto;font-size:clamp(15px,3.8vw,21px);line-height:1.32}
+.pin>.small,#home>.small{height:100svh;overflow:hidden;padding:3svh 4vw}
+.small p{margin:0 auto;width:94%;max-width:32em;text-wrap:pretty}
+.small nav{display:flex;flex-wrap:wrap;justify-content:center;gap:0 10px;font-size:clamp(13px,3.45vw,18px)}
+.small nav button{min-height:36px;padding:0 2px}
+.small .action{font-size:1.2em;min-height:44px;text-shadow:0 0 15px white}
+.small .titleArt{position:relative;flex:none;max-width:100%}
+.small .titleArt svg{position:static!important;display:block;width:100%;height:auto;overflow:visible}
+.small .heroImage{width:100%;min-height:0;flex:1;background:url('91d3fa02e9.png') center 28%/auto 144% no-repeat;transform:scaleX(-1);mix-blend-mode:lighten;mask-image:linear-gradient(transparent,#000 6%,#000 85%,transparent)}
+.small .logo{width:clamp(115px,30vw,175px)}
+.small .picture{min-height:0;object-fit:contain;max-width:100%;max-height:42svh;mask-image:linear-gradient(black 85%,transparent)}
+.small .choices{display:flex;width:100%;justify-content:space-evenly;font-size:clamp(13px,3.35vw,18px)}
+.choices button{padding:10px 1px;color:#aaa}
+.choices button[aria-pressed=true]{color:white;text-shadow:0 0 12px white}
+.small .traits{font-size:.91em;color:#bbb}
+.small .stageText{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3svh;width:90%;margin:auto}
+.small .medals{position:absolute;inset:0;pointer-events:none}
+.small .medals button{position:absolute;width:32%;padding:0;transform:translate(-50%,-50%);font-size:clamp(12px,3.2vw,17px)}
+.small .medals img{display:block;width:100%}
+.small .medals span{position:absolute;left:0;right:0;top:104%}
+.small .stages{display:flex;width:100%;align-items:center}
+.small .stages p{flex:0 0 100%;padding:8% 5%;background:radial-gradient(ellipse,#222,transparent 70%)}
+.small .stages b{display:block;margin-bottom:1em;font-size:1.25em;font-weight:400}
+.small .diagram{width:100%;min-height:0;max-height:39svh}
+.small .notes{text-align:left;font-size:clamp(13px,2.1svh,1em);color:#ccc}
+.small .notes strong{color:white}
+#reviews .small,#faq .small,#foot .small{padding:7svh 4vw 3svh}
+#foot .small{padding-bottom:8svh}
+#up{font-size:17px;right:0;bottom:1%;background:#101010bd}
+#answers{width:86%}
+}
+@media(max-height:700px) and (max-width:1050px){
+.small{gap:9px;font-size:clamp(13px,2.4svh,16px)}.small .picture{max-height:33svh}.small nav button{min-height:30px}
+}
+@media(max-height:520px) and (orientation:landscape) and (max-width:1050px){
+.small{font-size:14px;gap:6px}
+#home .small,#types .small,#stamp .small,#box .small{padding-left:42%;max-width:100%;width:100%}
+.small .heroImage,.small .picture,.small .diagram,.small .package{position:absolute;left:1%;width:39%!important;height:90%;max-height:90%}
+.small .titleArt{max-width:65%}.small .action{min-height:30px}
+.small .medals button{width:18%}.small .notes{font-size:12px}.small .stageText{width:71%}.small .stages{font-size:14px}
+.small .stages p{padding:1% 10%}
+.small nav,.small .choices{font-size:13px}
+}
+`
+document.head.append(css)
+const fogs=[]
+function fog(parent,svg,scene,index,box,mobile){
+ const panes=[]
+ for(let j=0;j<4;j++){
+  const el=document.createElement('div')
+  el.className='frost'+(mobile?'':' desktopFog')
+  const mask='linear-gradient(to bottom,transparent '+(12+j*20)+'%,black '+(38+j*20)+'%)'
+  el.style.maskImage=mask;el.style.webkitMaskImage=mask
+  if(j===0)el.style.backgroundColor='rgba(0,0,0,.01)'
+  parent.append(el);panes.push(el)
+ }
+ fogs.push({parent,svg,scene,index,box,panes,mobile})
+}
+const zones=[[9,5,34],[8,55,70],[8,20,52],[8,13,20],[6,2,15],[10,18,27],[11,18,26],[5,5,33],[4,26,43],[3,5,22],[1,1,7],[0,1,13]]
+const regions=[]
+for(const [scene,indices] of [[9,[0]],[8,[0,1,2]],[6,[0]],[10,[0]],[11,[0]],[5,[0]],[4,[1,2,3,4]],[3,[0]],[1,[0]],[0,[0]]]){
+ const svg=art(scene),shapes=svg.querySelectorAll('path[data-figma-bg-blur-radius="0"]')
+ for(const index of indices){
+  const coords=shapes[index].getAttribute('d').match(/-?[\d.]+/g).map(Number)
+  const [x,bottom]=coords,top=coords[2]===x?coords[3]:coords[2],right=Math.max(...coords.filter(v=>v!==bottom&&v!==top))
+  const box={x,y:top,width:right-x,height:bottom-top}
+  fog(svg.parentElement,svg,scene,index,box,false)
+  if(scene!==4||index===1)regions.push(box)
+ }
+}
+function resizeFog(){
+ for(const {parent,svg,box,panes,mobile,scene} of fogs){
+  if(mobile!==compact.matches)continue
+  const v=svg.viewBox.baseVal,k=svg.clientWidth/v.width
+  const strength=Math.min(scene===9?4.55:17.3/2,box.height*.069)*k
+  panes.forEach((el,j)=>{
+   const blur='blur('+strength*Math.sqrt(2*j+1)/5+'px)'
+   Object.assign(el.style,{left:(box.x-v.x)*k+'px',top:(box.y-v.y)*k+'px',width:box.width*k+'px',height:box.height*k+'px',backdropFilter:blur,webkitBackdropFilter:blur})
+  })
+ }
+}
+function mobilePanel(parent){
+ const el=document.createElement('div');el.className='small';parent.append(el);return el
+}
+const ns='http://www.w3.org/2000/svg'
+function graphic(parent,nodes,view,width,cls='titleArt'){
+ const el=document.createElement('div');el.className=cls;el.style.width=width
+ const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',view);el.append(svg);parent.append(el)
+ for(const node of nodes){
+  const c=node.cloneNode(true);c.removeAttribute('style');c.removeAttribute('id');svg.append(c)
+ }
+ return el
+}
+function title(parent,i,width){
+ const [scene,a,b]=zones[i],box=regions[i]
+ const nodes=(scene===8?parts:Array.from(art(scene).firstElementChild.children)).slice(a,b)
+ const el=graphic(parent,nodes,[box.x-15,box.y-(scene===9?110:48),box.width+30,box.height+(scene===9?120:58)].join(' '),width)
+ fog(el,el.firstChild,scene,0,box,true);return el
+}
+function add(parent,tag,html,cls=''){
+ const e=document.createElement(tag);e.className=cls;e.innerHTML=html;parent.append(e);return e
+}
+function action(p){add(p,'button','[ приобрести ]','action').onclick=book}
+const mh=mobilePanel(home),mf=mobilePanel(foot)
+for(const p of [mh,mf]){
+ graphic(p,[art(9).firstElementChild.children[34]],'1150 74 260 98','', 'logo')
+ const nav=add(p,'nav','')
+ ;['О печати','Как это работает?','Виды теней','Как устроена печать?','Отзывы'].forEach((label,i)=>add(nav,'button','[ '+label.toLowerCase()+' ]').onclick=()=>navigate(['seals','how','types','stamp','reviews'][i]))
+}
+add(mh,'div','','heroImage');title(mh,0,'100%')
+add(mh,'p','Магические печати, которые отделяют твою тень от тела и превращают её в личного помощника.')
+action(mh)
+const ms=mobilePanel(how),first=add(ms,'div','','stageText'),second=add(ms,'div','','stageText'),third=add(ms,'div','','stageText')
+title(first,1,'100%');add(first,'p','0.0<br>Ты подписываешь договор.')
+const word=title(first,3,'55%');add(first,'p','Мы забираем. Такова плата.')
+add(second,'p','0.1');title(second,2,'84%')
+add(second,'p','На этом этапе определяется предназначение будущей тени. Каждый оттиск содержит уникальную комбинацию магических символов, формирующих её характер, способности и особенности поведения. От выбранной печати зависит, станет ли тень защитником, помощником или источником информации.')
+add(third,'p','Всего существует три вида печатей, каждая из которых наделяет тень особым набором способностей.').style.transform='translateY(25svh)'
+const names=['Телохранитель','Компаньон','Лазутчик'],medals=add(ms,'div','','medals')
+const coinsM=names.map((n,i)=>{
+ const b=add(medals,'button','<img alt="" src="'+['acaeb07ad4','d133a975cb','c003aa46dd'][i]+'.png"><span>'+n.toLowerCase()+'</span>')
+ b.onclick=()=>choose(i);return b
+})
+const mt=mobilePanel(types),choices=add(mt,'div','','choices')
+const buttons=names.map((n,i)=>{let b=add(choices,'button',n.toLowerCase());b.onclick=()=>choose(i);return b})
+const pic=add(mt,'img','','picture'),titles=names.map((_,i)=>title(mt,4+i,['83%','65%','60%'][i]))
+const desc=add(mt,'p',''),traits=add(mt,'p','','traits');action(mt)
+const data=[
+ ['294feccd44','Создан для тех, чья жизнь неразрывно связана с опасностью. Обладает решительным характером, повышенной силой и быстрой реакцией.','выполняет рискованные поручения|защищает имущество от угроз|оберегает от угроз'],
+ ['c5b50c2c5d','Спокойная, исполнительная и терпеливая тень, созданная для облегчения повседневной жизни.','выполняет поручения|берёт на себя домашние заботы|составляет компанию'],
+ ['93e6eb541b','Скрытная, наблюдательная и бесшумная тень. Способна сливаться с окружающей темнотой, оставаясь незаметной для посторонних.','проникает в закрытые помещения|собирает ценную информацию|подслушивает разговоры']]
+const mb=mobilePanel(box);add(mb,'p','0.2');title(mb,7,'82%')
+const pack=add(mb,'img','','package');pack.src='8ef9312d57.png';pack.style.width='100%';pack.style.objectFit='contain';pack.alt='Футляр с печатью'
+add(mb,'p','После заключения договора и выбора оттиска OBSCURA подготавливает печать. Курьер доставляет её лично владельцу в запечатанном футляре, защищающем магические символы от преждевременной активации.')
+const md=mobilePanel(stamp);title(md,8,'100%')
+const diagram=document.createElementNS(ns,'svg');diagram.setAttribute('class','diagram');diagram.setAttribute('viewBox','800 8020 1020 1310')
+for(const n of Array.from(art(4).firstElementChild.children).slice(43,52)){
+ if(n.tagName==='mask')continue
+ const c=n.cloneNode(true);c.removeAttribute('id');diagram.append(c)
+}
+md.append(diagram)
+add(md,'p','<strong>Рукоять печати</strong> из обработанного металла позволяет безопасно отделить тень без сложных ритуалов.<br><br><strong>Замкнутый контур</strong> концентрирует силу печати и позволяет отделить тень от тела хозяина.<br><br><strong>Символы оттиска</strong> определяют характер, способности и предназначение тени.','notes');action(md)
+const mr=mobilePanel(ritual);add(mr,'p','0.3');title(mr,9,'92%')
+add(mr,'p','Ритуал проводится после получения печати при единственном источнике света.')
+const slides=add(mr,'div','','stages')
+;[['Подготовь пространство','Ритуал проводится в затемнённом помещении с единственным источником света, создающим чёткий силуэт тени.'],['Активируй печать','На тень наносится магический оттиск. Символы пробуждаются, наполняя тень магической силой и наделяя её выбранными способностями.'],['Готово. Тень отделилась','Тень теряет связь с физическим телом, приобретает собственную форму и способность двигаться самостоятельно.']].forEach(([h,p],i)=>add(slides,'p',(i+1)+'<b>'+h+'</b>'+p))
+add(mr,'p','Подробная инструкция по выполнению ритуала идёт в комплекте с самой печатью.','traits')
+for(const [parent,i,w] of [[reviews,10,'52%'],[faq,11,'72%']]){
+ const header=mobilePanel(parent);parent.prepend(header);title(header,i,w)
+}
+let lastType=-1
+function fit(){
+ const t=phase(0),a=ease(t-1),j=ease(t-2)
+ if(!compact.matches){
+  lastType=-1
+  for(const {scene,index,panes,mobile} of fogs){
+   if(mobile)continue
+   if(scene===8)for(const el of panes){
+    el.style.transform='translateY('+(-1050*a*sheet.clientWidth/2560)+'px)'
+    el.style.opacity=(1-ease((t-2)/.48))*(index===1?ease(a*2):index===2?1-ease((t-.05)/.88):1-ease(a*2))
+   }
+   if([6,10,11].includes(scene))for(const el of panes)el.style.opacity=Number(scene===[6,10,11][active])
+  }
+  return
+ }
+ first.style.opacity=1-a;second.style.opacity=a*(1-j);third.style.opacity=j
+ word.style.opacity=1-ease(t)
+ coinsM.forEach((b,i)=>{
+  const left=[100,0,50][i],top=[79,79,112][i]
+  b.style.left=(left+([17,50,83][i]-left)*j)+'%'
+  b.style.top=(top-([67,67,19][i]*a))*(1-j)+43*j+'%'
+  b.firstChild.style.transform='rotate('+120*t*(i===0?-1:1)+'deg) scale('+(1+(.55-.48*a)*(1-j))+')'
+  b.lastChild.style.opacity=j;b.disabled=j<.98;b.style.pointerEvents=b.disabled?'none':'auto'
+ })
+ if(lastType!==active){
+  lastType=active
+  titles.forEach((el,i)=>{el.hidden=i!==active;buttons[i].setAttribute('aria-pressed',active===i)})
+  const [src,info,list]=data[active]
+  pic.src=src+'.png';pic.alt=names[active];desc.textContent=info;traits.innerHTML=list.split('|').map(v=>'[ '+v+' ]').join('<br>')
+  if(!reduce)pic.animate([{opacity:.1},{opacity:1}],{duration:500})
+  resizeFog()
+ }
+ pack.style.transform='translateX('+(1-ease(phase(2)))*47+'%)'
+ diagram.querySelector('.face').style.transform=stamp.querySelector('.face').style.transform
+ slides.style.transform='translateX('+(-100*(ease(phase(4))+ease(phase(4)-1)))+'%)'
+}
+const measure=new ResizeObserver(()=>{resizeFog();fit()})
+fogs.forEach(({svg})=>measure.observe(svg))
+addEventListener('resize',()=>{resizeFog();fit()})
+addEventListener('scroll',()=>requestAnimationFrame(fit),{passive:true})
+resizeFog();fit()
+const narrowRules=document.createElement('style')
+narrowRules.textContent=`
+@media(max-width:1050px),(max-aspect-ratio:1/1){
+#how>.small{width:100%;max-width:none;overflow:visible}#how .stageText{max-width:660px}#how .medals button{max-width:min(32%,31svh)}#how .medals{overflow:hidden}
+#stamp .small{gap:clamp(6px,1.5svh,16px)}
+.small .diagram{flex:1;min-height:0}
+.small .notes{font-size:clamp(13px,2svh,18px)}
+#types .small .picture{flex:1;min-height:0}
+.small .picture,.small .heroImage{mask-image:linear-gradient(transparent,#000 6%,#000 85%,transparent),linear-gradient(to right,transparent,#000 12%,#000 88%,transparent);mask-composite:intersect}
+#home .small .heroImage{mask-image:radial-gradient(ellipse at center,#000 54%,transparent 77%)}
+}
+@media(max-height:520px) and (orientation:landscape) and (max-width:1050px){
+#stamp .small{gap:3px}.small .notes{font-size:12px}.small .titleArt{max-width:55%}
+}
+`
+document.head.append(narrowRules)
